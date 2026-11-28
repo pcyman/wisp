@@ -31,9 +31,10 @@ through the CLI rather than an SDK.
   or environment dumps that may contain them.
 - Resolve bind sources physically, disable implicit host-path creation, and
   reject mount collisions.
-- Identify projects by the physical Git worktree root, not the shared Git
-  directory. For linked worktrees, validate Git metadata before Docker, mount
-  the shared Git directory writable (not the whole main checkout), and overlay
+- Identify sandboxes by the physical requested working directory, but mount the
+  full Git worktree root when available. For linked worktrees, validate Git
+  metadata before Docker, mount the shared Git directory writable (not the
+  whole main checkout), and overlay
   container-specific pointers without modifying host Git files. Do not set
   `GIT_DIR` globally: other mounted repositories must retain normal discovery.
 - Verify Wisp ownership labels before entering or deleting containers.

@@ -52,7 +52,10 @@ func TestResolveGitSubdirectoryAndIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	digest := sha256.Sum256([]byte(root))
+	if p.RootDir != root {
+		t.Fatalf("mount root = %q, want %q", p.RootDir, root)
+	}
+	digest := sha256.Sum256([]byte(requested))
 	wantHash := hex.EncodeToString(digest[:])
 	if p.Hash != wantHash {
 		t.Fatalf("hash = %q, want %q", p.Hash, wantHash)
@@ -60,10 +63,10 @@ func TestResolveGitSubdirectoryAndIdentity(t *testing.T) {
 	if p.RelativeWorkdir != "services/api" || p.Workdir() != "/workspace/current/services/api" {
 		t.Fatalf("unexpected workdir: relative=%q container=%q", p.RelativeWorkdir, p.Workdir())
 	}
-	if p.Slug != "My-Project" {
+	if p.Slug != "api" {
 		t.Fatalf("slug = %q", p.Slug)
 	}
-	if p.ContainerName != "wisp-42-My-Project-"+wantHash[:12] {
+	if p.ContainerName != "wisp-42-api-"+wantHash[:12] {
 		t.Fatalf("container name = %q", p.ContainerName)
 	}
 	if p.ComposeProject != "wisp-42-"+wantHash[:16] {
@@ -82,6 +85,42 @@ func TestResolveGitSubdirectoryAndIdentity(t *testing.T) {
 	}
 	if got := p.Labels("sandbox", 42, "1.2.3"); !reflect.DeepEqual(got, wantLabels) {
 		t.Fatalf("labels = %#v, want %#v", got, wantLabels)
+	}
+}
+
+func TestResolveSameWorktreeUsesOneIdentityPerPhysicalDirectory(t *testing.T) {
+	root := t.TempDir()
+	api := filepath.Join(root, "services", "api")
+	otherAPI := filepath.Join(root, "tools", "api")
+	mustMkdirAll(t, api)
+	mustMkdirAll(t, otherAPI)
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(api, alias); err != nil {
+		t.Fatal(err)
+	}
+
+	const uid = 42
+	resolve := func(requested, cwd string) Project {
+		t.Helper()
+		p, err := Resolve(context.Background(), requested, cwd, uid, func(context.Context, string) (string, error) {
+			return root, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.RootDir != root {
+			t.Fatalf("mount root = %q, want %q", p.RootDir, root)
+		}
+		return p
+	}
+	a := resolve("", api)
+	if viaAlias := resolve("alias", root); viaAlias != a {
+		t.Fatalf("symlink resolved to %#v, want %#v", viaAlias, a)
+	}
+	for _, b := range []Project{resolve(".", root), resolve("tools/api", root)} {
+		if a.Hash == b.Hash || a.ContainerName == b.ContainerName || a.ComposeProject == b.ComposeProject || a.LockKey(uid) == b.LockKey(uid) {
+			t.Fatalf("different directories share a runtime identifier: %#v %#v", a, b)
+		}
 	}
 }
 

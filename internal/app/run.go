@@ -43,7 +43,7 @@ func (a *App) run(ctx context.Context, request cli.RunRequest) (status int, resu
 	}
 	projectLock, err := lock.Try(runtimeRoot, plan.Project.LockKey(plan.UID))
 	if errors.Is(err, lock.ErrContended) {
-		return 1, fmt.Errorf("another launch for this project is in progress or active")
+		return 1, fmt.Errorf("a Wisp sandbox for %q is already launching or running", plan.Project.RequestedDir)
 	}
 	if err != nil {
 		return 1, fmt.Errorf("acquire project lock: %w", err)

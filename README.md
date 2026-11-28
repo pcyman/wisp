@@ -97,7 +97,7 @@ mounted read-only when present. For either agent, Wisp also mounts host
 directory exists. Wisp also mounts only the host Hunk
 `config.toml` read-only from `$XDG_CONFIG_HOME/hunk` (or
 `$HOME/.config/hunk`), leaving Hunk state files unmounted. OpenCode session
-data is persisted separately for each project under
+data is persisted separately for each launch directory under
 `$XDG_DATA_HOME/wisp/projects`, falling back to `$HOME/.local/share/wisp/projects`.
 
 For Pi, Wisp mounts the host `$HOME/.pi/agent` directory read-write when it
@@ -121,6 +121,12 @@ wisp agents --json
 wisp aws check [ALIAS]
 wisp doctor
 ```
+
+Wisp allows one running sandbox per working directory (or the explicit
+`DIRECTORY` argument). For example, `wisp services/api` and `wisp services/web`
+can run at the same time. Both mount the full Git worktree, so file changes and
+Git state are shared. Use `wisp exec services/api -- git status` to target the API
+sandbox, or run `wisp exec -- git status` from `services/api`.
 
 Common run options:
 

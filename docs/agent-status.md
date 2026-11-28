@@ -23,7 +23,9 @@ Wisp sandboxes, sorted by repository path and then run ID:
 ```
 
 `id` identifies a unique launch; `sandbox_id` is the stable sandbox container
-name for that project. An empty result is `{"schema_version":1,"agents":[]}`.
+name for that launch directory. Multiple sandboxes can share the same `repo`
+when launched from different directories in one Git worktree. An empty result
+is `{"schema_version":1,"agents":[]}`.
 
 `host_process.pid` is the host PID of the Wisp process that launched the sandbox,
 recorded at registration, not the PID of `wisp agents` or its watcher. Older

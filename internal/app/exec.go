@@ -25,7 +25,7 @@ func (a *App) exec(ctx context.Context, directory string, payload []string) (int
 		return 1, err
 	}
 	if container == nil || !container.Running {
-		return 1, fmt.Errorf("no running Wisp sandbox for %q", resolved.RootDir)
+		return 1, fmt.Errorf("no running Wisp sandbox for %q", resolved.RequestedDir)
 	}
 	expected := composeProjectLabels(resolved.Hash, a.deps.UID, "sandbox", resolved.ComposeProject)
 	if err := docker.VerifyLabels(container.Labels, expected); err != nil {

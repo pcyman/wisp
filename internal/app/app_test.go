@@ -63,7 +63,13 @@ func TestExecUsesExactPayloadAndTTYFlags(t *testing.T) {
 	}{{"non-TTY", false, nil}, {"TTY", true, []string{"--tty"}}} {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()
-			resolved, err := project.Resolve(context.Background(), ".", root, 123, nil)
+			directory := "services/api"
+			if err := os.MkdirAll(filepath.Join(root, directory), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			// The sandbox identity should be the requested directory even when Git
+			// reports a different worktree root.
+			resolved, err := project.Resolve(context.Background(), directory, root, 123, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -76,10 +82,10 @@ func TestExecUsesExactPayloadAndTTYFlags(t *testing.T) {
 			runner.capture = func(command process.Command) ([]byte, []byte, error) {
 				switch {
 				case command.Path == "git":
-					return nil, nil, errors.New("not a worktree")
+					return []byte(root + "\n"), nil, nil
 				case reflect.DeepEqual(command.Args, []string{"version", "--format", "{{.Server.Version}}"}):
 					return []byte("20.10.0"), nil, nil
-				case len(command.Args) >= 2 && command.Args[0] == "container" && command.Args[1] == "inspect":
+				case reflect.DeepEqual(command.Args, []string{"container", "inspect", resolved.ContainerName}):
 					return inspect, nil, nil
 				default:
 					return nil, nil, fmt.Errorf("unexpected command: %v", command.Args)
@@ -90,11 +96,11 @@ func TestExecUsesExactPayloadAndTTYFlags(t *testing.T) {
 				t.Fatal(err)
 			}
 			payload := []string{"sh", "-c", "literal argument", "--flag"}
-			status := application.Execute(context.Background(), cli.Request{Command: cli.CommandExec, Exec: cli.ExecRequest{Directory: ".", Command: payload}})
+			status := application.Execute(context.Background(), cli.Request{Command: cli.CommandExec, Exec: cli.ExecRequest{Directory: directory, Command: payload}})
 			if status != 0 || len(runner.attaches) != 1 {
 				t.Fatalf("status=%d attached=%v", status, runner.attaches)
 			}
-			want := []string{"exec", "--interactive", "--user", "123:456", "--workdir", "/workspace/current"}
+			want := []string{"exec", "--interactive", "--user", "123:456", "--workdir", "/workspace/current/services/api"}
 			want = append(want, test.ttyArg...)
 			want = append(want, resolved.ContainerName)
 			want = append(want, payload...)

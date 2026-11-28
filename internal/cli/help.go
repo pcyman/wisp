@@ -31,6 +31,8 @@ stdout errors exit nonzero. Each collection has a 10-second timeout.
   wisp [RUN_OPTIONS] [DIRECTORY]
   wisp run [RUN_OPTIONS] [DIRECTORY]
 
+Runs one sandbox per directory. DIRECTORY defaults to the current directory.
+
 Options:
   --agent NAME     Select opencode or pi for this run
   --aws ALIAS       Select a configured AWS alias
@@ -44,10 +46,13 @@ Options:
 `,
 	CommandExec: `Usage:
   wisp exec [DIRECTORY] -- COMMAND [ARG...]
+
+Targets the sandbox launched for DIRECTORY, defaulting to the current directory.
 `,
 	CommandHunk: `Usage:
   wisp hunk [DIRECTORY] [-- HUNK_ARG...]
 
+Targets the sandbox launched for DIRECTORY, defaulting to the current directory.
 With no Hunk arguments, runs "hunk diff --watch".
 `,
 	CommandConfig: `Usage:

@@ -36,7 +36,8 @@ type Project struct {
 }
 
 // Resolve resolves requested relative to invocationDir. If gitRoot succeeds,
-// its result becomes the project root and must contain the requested directory.
+// its result becomes the mount root and must contain the requested directory.
+// Runtime identity is based on the physical requested directory, not the mount root.
 func Resolve(ctx context.Context, requested, invocationDir string, uid int, gitRoot GitRootFunc) (Project, error) {
 	if uid < 0 {
 		return Project{}, fmt.Errorf("UID must not be negative")
@@ -71,9 +72,9 @@ func Resolve(ctx context.Context, requested, invocationDir string, uid int, gitR
 		relative = filepath.ToSlash(relative)
 	}
 
-	digest := sha256.Sum256([]byte(rootDir))
+	digest := sha256.Sum256([]byte(requestedDir))
 	hash := hex.EncodeToString(digest[:])
-	slug := Slug(filepath.Base(rootDir))
+	slug := Slug(filepath.Base(requestedDir))
 	uidString := strconv.Itoa(uid)
 
 	return Project{
@@ -138,7 +139,7 @@ func (p Project) Workdir() string {
 	return path.Join(containerRoot, p.RelativeWorkdir)
 }
 
-// LockKey is stable for a host user and physical project root.
+// LockKey is stable for a host user and physical requested directory.
 func (p Project) LockKey(uid int) string {
 	return strconv.Itoa(uid) + "-" + p.Hash
 }
