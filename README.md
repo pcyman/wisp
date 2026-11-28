@@ -131,6 +131,11 @@ Common run options:
 --mount DIR       Add a read-only repository mount
 --mount-rw DIR    Add a read-write repository mount
 --config FILE     Use another config file
+--allow-action NAME   Enable a configured host action for this run
+--no-default-actions Disable host actions enabled by default
 ```
+
+On native Linux Docker, [host actions](docs/host-actions.md) let the sandbox
+invoke configured host scripts without receiving host credentials.
 
 Run `wisp help` or `wisp help COMMAND` for the full command syntax.

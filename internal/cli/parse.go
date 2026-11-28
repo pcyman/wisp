@@ -42,13 +42,15 @@ type AgentsRequest struct {
 }
 
 type RunRequest struct {
-	Directory       string
-	ConfigPath      string
-	Agent           string
-	AWSAlias        string
-	Rebuild         bool
-	ReadOnlyMounts  []string
-	ReadWriteMounts []string
+	Directory        string
+	ConfigPath       string
+	Agent            string
+	AWSAlias         string
+	Rebuild          bool
+	ReadOnlyMounts   []string
+	ReadWriteMounts  []string
+	AllowActions     []string
+	NoDefaultActions bool
 }
 
 type ExecRequest struct {
@@ -196,6 +198,17 @@ func parseRun(args []string) (Request, error) {
 					return Request{}, syntaxf("%s requires a nonempty value", name)
 				}
 				configSet, req.Run.ConfigPath = true, value
+			case "--allow-action":
+				value, i = optionValue(args, i, name, inline, value)
+				if value == "" {
+					return Request{}, syntaxf("%s requires a nonempty value", name)
+				}
+				req.Run.AllowActions = append(req.Run.AllowActions, value)
+			case "--no-default-actions":
+				if inline || req.Run.NoDefaultActions {
+					return Request{}, syntaxf("invalid or duplicate %s", name)
+				}
+				req.Run.NoDefaultActions = true
 			case "--mount", "--mount-rw":
 				value, i = optionValue(args, i, name, inline, value)
 				if value == "" {

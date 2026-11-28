@@ -64,6 +64,15 @@ func (a *App) run(ctx context.Context, request cli.RunRequest) (status int, resu
 	sandboxMounts = append(sandboxMounts, plan.Mounts[:plan.AgentDataMountIndex]...)
 	sandboxMounts = append(sandboxMounts, agentDataMounts...)
 	sandboxMounts = append(sandboxMounts, plan.Mounts[plan.AgentDataMountIndex:]...)
+	checkedMounts := append([]docker.Mount(nil), sandboxMounts...)
+	if plan.LinkedWorktree != nil {
+		checkedMounts = append(checkedMounts, docker.Mount{Source: plan.LinkedWorktree.commonDir})
+	}
+	// A run with no actions must not be able to reach another run's socket
+	// through a broad workspace or extra mount of Wisp's runtime directory.
+	if err := checkActionMounts(plan.ActionConfigPath, checkedMounts, runtimeRoot); err != nil {
+		return 1, err
+	}
 	registration, err := agentstatus.Register(runtimeRoot, agentstatus.Metadata{
 		Repo: plan.Project.RootDir, SandboxName: plan.Project.ContainerName,
 		ProjectHash: plan.Project.Hash, ComposeProject: plan.Project.ComposeProject, UID: plan.UID,
@@ -105,6 +114,7 @@ func (a *App) run(ctx context.Context, request cli.RunRequest) (status int, resu
 	if plan.AWSEnabled {
 		brokerConfigSnapshot = plan.ConfigSnapshot
 	}
+	var actionDir string
 	files, err := docker.CreateInvocationFiles(runtimeRoot, brokerConfigSnapshot, func(invocationDir, snapshot string) (docker.Override, error) {
 		gitMounts, gitErr := plan.LinkedWorktree.mounts(invocationDir)
 		if gitErr != nil {
@@ -117,7 +127,25 @@ func (a *App) run(ctx context.Context, request cli.RunRequest) (status int, resu
 				return docker.Override{}, err
 			}
 		}
-		return docker.NewRunOverride(plan.Command, credentials, append(sandboxMounts, gitMounts...), plan.SandboxEnvironment)
+		mounts := append(sandboxMounts, gitMounts...)
+		if len(plan.Actions) != 0 {
+			actionDir = filepath.Join(invocationDir, "actions")
+			if _, err := actionSocketPath(actionDir); err != nil {
+				return docker.Override{}, err
+			}
+			if err := os.Mkdir(actionDir, 0700); err != nil {
+				return docker.Override{}, err
+			}
+			if err := os.WriteFile(filepath.Join(actionDir, "wisp-action"), []byte(actionClient), 0500); err != nil {
+				return docker.Override{}, err
+			}
+			actionMount, err := docker.Bind(actionDir, actionMountTarget, true)
+			if err != nil {
+				return docker.Override{}, err
+			}
+			mounts = append(mounts, actionMount)
+		}
+		return docker.NewRunOverride(plan.Command, credentials, mounts, plan.SandboxEnvironment)
 	})
 	if err != nil {
 		return 1, err
@@ -210,6 +238,14 @@ func (a *App) run(ctx context.Context, request cli.RunRequest) (status int, resu
 			return 1, redact(fmt.Errorf("start AWS credential broker: %w; verify the configured or default AWS credential source", err))
 		}
 		a.recordStartupTiming("host.credentials.ready")
+	}
+
+	if actionDir != "" {
+		stop, err := startActionBroker(ctx, actionDir, plan.Actions, hostActionEnvironment(a.env.Home, a.env.XDGConfigHome))
+		if err != nil {
+			return 1, err
+		}
+		defer stop()
 	}
 
 	fmt.Fprintf(a.deps.Stderr, "Starting %s...\n", plan.AgentName)

@@ -7,13 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
 	"wisp/internal/cli"
+	"wisp/internal/docker"
 	"wisp/internal/process"
 	"wisp/internal/project"
 )
@@ -166,6 +170,95 @@ func TestRunWithoutAWSDoesNotStartBrokerOrGenerateToken(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRunHostActions(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("host actions require Linux")
+	}
+	root, configPath, projectDir := applicationFixture(t)
+	runtimeDir, err := os.MkdirTemp("", "wa-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(runtimeDir) })
+	config := `schema_version = 1
+[actions.health]
+script = "actions/health.sh"
+enabled_by_default = true
+`
+	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	scripts := filepath.Join(root, "actions")
+	if err := os.Mkdir(scripts, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(scripts, "health.sh"), []byte("printf healthy"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	fake := &lifecycleFake{}
+	application := newFixtureApp(t, root, fake.runner(t), &bytes.Buffer{}, &stderr)
+	application.env.XDGRuntimeDir = runtimeDir
+	var socketDir string
+	for _, noDefaults := range []bool{false, true} {
+		fake.attachedError = func(command process.Command) error {
+			runIndex := indexSlice(command.Args, []string{"run", "--rm"})
+			if runIndex < 2 {
+				return fmt.Errorf("missing run override: %v", command.Args)
+			}
+			data, err := os.ReadFile(command.Args[runIndex-1])
+			if err != nil {
+				return err
+			}
+			var override docker.Override
+			if err := json.Unmarshal(data, &override); err != nil {
+				return err
+			}
+			for _, m := range override.Services["sandbox"].Volumes {
+				if m.Source == scripts {
+					return errors.New("trusted scripts were mounted")
+				}
+				if m.Target == actionMountTarget {
+					if noDefaults || !m.ReadOnly {
+						return fmt.Errorf("unexpected host action mount: %+v", m)
+					}
+					socketDir = m.Source
+				}
+			}
+			if noDefaults {
+				return nil
+			}
+			if socketDir == "" {
+				return errors.New("host action mount was not generated")
+			}
+			transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(socketDir, "broker.sock"))
+			}}
+			defer transport.CloseIdleConnections()
+			response, err := (&http.Client{Transport: transport}).Post("http://local/actions/health", "application/json", strings.NewReader(`{}`))
+			if err != nil {
+				return err
+			}
+			defer response.Body.Close()
+			var result actionResult
+			if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+				return err
+			}
+			if result.Stdout != "healthy" || result.ExitCode != 0 || response.StatusCode != 200 {
+				return fmt.Errorf("unexpected action response: %+v", result)
+			}
+			return nil
+		}
+		status := application.Execute(context.Background(), cli.Request{Command: cli.CommandRun, Run: cli.RunRequest{Directory: projectDir, ConfigPath: configPath, NoDefaultActions: noDefaults}})
+		if status != 0 {
+			t.Fatalf("run status %d: %s", status, stderr.String())
+		}
+		if _, err := os.Stat(socketDir); !os.IsNotExist(err) {
+			t.Fatalf("socket directory survived run: %v", err)
+		}
 	}
 }
 

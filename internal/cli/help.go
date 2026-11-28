@@ -37,6 +37,8 @@ Options:
   --rebuild         Rebuild both images
   --mount DIRECTORY Add a read-only repository mount (repeatable)
   --mount-rw DIR    Add a read-write repository mount (repeatable)
+  --allow-action NAME  Enable a configured host action for this run (repeatable)
+  --no-default-actions  Disable automatically enabled host actions for this run
   --config FILE     Use a non-default config file
   -h, --help        Show run help
 `,

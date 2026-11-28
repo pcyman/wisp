@@ -166,6 +166,11 @@ func Resolve(raw RawConfig) (Config, error) {
 	if err := validateMountTargets(cfg.Mounts); err != nil {
 		return Config{}, err
 	}
+	actions, err := resolveActions(raw.Actions)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Actions = actions
 	return cfg, nil
 }
 

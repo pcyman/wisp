@@ -58,6 +58,8 @@ type SandboxPlan struct {
 	LinkedWorktree      *linkedWorktree
 	ConfigPath          string
 	ConfigSnapshot      []byte
+	Actions             map[string]config.Action
+	ActionConfigPath    string
 	AWSEnabled          bool
 	SelectedAWSAlias    string
 	AWSConfigPath       string
@@ -233,6 +235,25 @@ func PlanRun(ctx context.Context, request cli.RunRequest, options PlanOptions) (
 		plannedMounts = append(plannedMounts, planned)
 	}
 
+	actions, err := config.SelectActions(loaded.Config.Actions, request.AllowActions, request.NoDefaultActions)
+	if err != nil {
+		return SandboxPlan{}, err
+	}
+	if err := planActionScripts(loaded.Path, actions); err != nil {
+		return SandboxPlan{}, err
+	}
+	var actionConfigPath string
+	if len(loaded.Config.Actions) != 0 {
+		actionConfigPath = loaded.Path
+		mounts := append([]docker.Mount(nil), plannedMounts...)
+		if linkedWorktree != nil {
+			mounts = append(mounts, docker.Mount{Source: linkedWorktree.commonDir})
+		}
+		if err := checkActionMounts(loaded.Path, mounts, ""); err != nil {
+			return SandboxPlan{}, err
+		}
+	}
+
 	environment := plannedEnvironment(options, loaded.Config, selectedAlias, resolvedProject.Hash)
 	for key, value := range azureEnvironment {
 		environment[key] = value
@@ -243,6 +264,8 @@ func PlanRun(ctx context.Context, request cli.RunRequest, options PlanOptions) (
 		LinkedWorktree:      linkedWorktree,
 		ConfigPath:          loaded.Path,
 		ConfigSnapshot:      append([]byte(nil), loaded.Snapshot...),
+		Actions:             actions,
+		ActionConfigPath:    actionConfigPath,
 		AWSEnabled:          selectedAlias != "",
 		SelectedAWSAlias:    selectedAlias,
 		AWSConfigPath:       awsInputs.HostConfigPath,

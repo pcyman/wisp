@@ -21,6 +21,7 @@ type RawConfig struct {
 	Pi             *RawPiConfig       `toml:"pi"`
 	AWS            *RawAWSConfig      `toml:"aws"`
 	Mounts         []RawMountConfig   `toml:"mounts"`
+	Actions        map[string]Action  `toml:"actions"`
 }
 
 type RawImageConfig struct {
@@ -94,6 +95,16 @@ type Config struct {
 	Hunk           HunkConfig
 	AWS            AWSConfig
 	Mounts         []MountConfig
+	Actions        map[string]Action
+}
+
+// Action defines a host-owned script and its required, named JSON inputs.
+type Action struct {
+	Script           string            `toml:"script"`
+	EnabledByDefault bool              `toml:"enabled_by_default"`
+	Inputs           map[string]string `toml:"inputs"`
+	TimeoutSeconds   int               `toml:"timeout_seconds"`
+	MaxOutputBytes   int               `toml:"max_output_bytes"`
 }
 
 type ImageConfig struct {
