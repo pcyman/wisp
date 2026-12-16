@@ -32,6 +32,17 @@ RUN apt-get update \
     && fd --version \
     && rm -rf /var/lib/apt/lists/*
 
+# Install Trivy from Aqua's signed Debian repository.
+RUN set -eux; \
+    install -d -m 0755 /etc/apt/keyrings; \
+    curl -fsSLo /etc/apt/keyrings/trivy.asc https://aquasecurity.github.io/trivy-repo/deb/public.key; \
+    chmod 0644 /etc/apt/keyrings/trivy.asc; \
+    printf '%s\n' 'deb [signed-by=/etc/apt/keyrings/trivy.asc] https://aquasecurity.github.io/trivy-repo/deb generic main' \
+        > /etc/apt/sources.list.d/trivy.list; \
+    apt-get update; \
+    apt-get install --no-install-recommends -y trivy; \
+    rm -rf /var/lib/apt/lists/*
+
 # Pi requires Node >=22.19. Install the official architecture-specific runtime
 # and verify it against Node's published checksums.
 RUN set -eux; \
@@ -237,5 +248,6 @@ USER sandbox
 RUN test -r /usr/local/share/wisp/agent-status.js
 RUN test -r /usr/local/share/wisp/pi-agent-status.mjs
 RUN test -r /usr/local/share/wisp/opencode.json
+RUN trivy --version
 WORKDIR /workspace/current
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
